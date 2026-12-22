@@ -25,3 +25,7 @@
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.sidebar{transition:none}}
 
 @media(max-width:390px){.topbar{padding-inline:8px;gap:6px}.identity{gap:6px}.identity img{width:40px;height:40px}.brand strong{font-size:20px;letter-spacing:.04em}.menu-toggle{width:44px;height:46px}.theme-toggle{padding:6px;gap:2px}.theme-toggle span{font-size:18px}}
+
+/* V5.2: detalle documental integrado en ambas paletas. */
+.advance-documents-heading{margin-top:24px}.advance-documents{display:grid;gap:12px;margin-top:14px}.advance-document{min-width:0;border:1px solid var(--card-border);border-radius:10px;background:var(--card-bg);padding:14px}.advance-document summary{cursor:pointer;color:var(--text);font-weight:600;line-height:1.6;overflow-wrap:anywhere;min-height:44px}.advance-document summary:focus-visible{outline:2px solid var(--gold2);outline-offset:3px}.advance-values{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;margin:16px 0}.advance-values dt{color:var(--muted)}.advance-values dd{margin:0;text-align:right;color:var(--text);font-weight:600;font-variant-numeric:tabular-nums}.advance-document-links{display:flex;flex-wrap:wrap;gap:10px}.advance-document-links .button{display:flex;align-items:center;white-space:normal;line-height:1.4}.advance-document-links .muted{width:100%;font-size:13px}
+@media(max-width:750px){.advance-document{padding:12px}.advance-document-links .button{width:100%;min-height:48px}.advance-values{font-size:14px;gap:10px 8px}}

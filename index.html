@@ -3,6 +3,30 @@
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#080808">
+<script>
+// Aplicar antes del CSS evita mostrar el tema incorrecto al recargar.
+(function(){
+ const key='umbral.theme', valid=value=>value==='day'||value==='night';
+ let saved=null, media=null;
+ try{saved=localStorage.getItem(key);}catch(_){}
+ try{media=window.matchMedia('(prefers-color-scheme: light)');}catch(_){}
+ function system(){return media&&media.matches?'day':'night';}
+ function apply(theme){
+  document.documentElement.dataset.theme=theme;
+  document.querySelector('meta[name="theme-color"]').content=theme==='day'?'#f7f3e9':'#080808';
+  window.dispatchEvent(new CustomEvent('umbral-theme-change',{detail:theme}));
+ }
+ window.UmbralTheme={get:()=>document.documentElement.dataset.theme,set(theme){
+  if(!valid(theme))return;saved=theme;
+  try{localStorage.setItem(key,theme);}catch(_){}
+  apply(theme);
+ }};
+ apply(valid(saved)?saved:system());
+ function followSystem(){if(!valid(saved))apply(system());}
+ if(media){if(media.addEventListener)media.addEventListener('change',followSystem);else if(media.addListener)media.addListener(followSystem);}
+ window.addEventListener('storage',e=>{if(e.key!==key&&e.key!==null)return;saved=valid(e.newValue)?e.newValue:null;apply(saved||system());});
+})();
+</script>
 <title>EL UMBRAL · Tesorería transparente</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -10,7 +34,7 @@
 </head>
 <body>
 <div class="app-shell">
-<header class="topbar"><button type="button" id="menuToggle" class="menu-toggle" aria-label="Abrir menú" aria-controls="sidebar" aria-expanded="false">☰</button><a class="identity" href="#inicio" aria-label="Volver al inicio"><img src="logo.png" alt="Logo de EL UMBRAL Compañía de Teatro"><div class="brand"><strong>EL UMBRAL</strong><span>COMPAÑÍA DE TEATRO</span></div></a><div class="top-title"><h1>Gestión Económica y Aportes</h1><p>TRANSPARENCIA · COOPERACIÓN · TEATRO</p></div><div class="top-tag">TESORERÍA <span id="statusDot" aria-hidden="true">●</span></div></header>
+<header class="topbar"><button type="button" id="menuToggle" class="menu-toggle" aria-label="Abrir menú" aria-controls="sidebar" aria-expanded="false">☰</button><a class="identity" href="#inicio" aria-label="Volver al inicio"><img src="logo.png" alt="Logo de EL UMBRAL Compañía de Teatro"><div class="brand"><strong>EL UMBRAL</strong><span>COMPAÑÍA DE TEATRO</span></div></a><div class="top-title"><h1>Gestión Económica y Aportes</h1><p>TRANSPARENCIA · COOPERACIÓN · TEATRO</p></div><div class="top-tag">TESORERÍA <span id="statusDot" aria-hidden="true">●</span></div><button type="button" id="themeToggle" class="theme-toggle" aria-label="Cambiar a modo día" title="Cambiar a modo día"><span class="theme-sun" aria-hidden="true">☀</span><span class="theme-moon" aria-hidden="true">☾</span><span class="theme-caption">Tema</span></button></header>
 <aside class="sidebar" id="sidebar" aria-label="Secciones"><nav>
 <button type="button" class="nav-item active" data-view="inicio"><span>⌂</span> Inicio</button>
 <button type="button" class="nav-item" data-view="aportes"><span>♙</span> Aportes</button>
@@ -43,5 +67,5 @@
 <section class="panel upload-panel"><div class="panel-header"><h3>⇧ Subir comprobante</h3></div><p>Adjuntá tu transferencia o comprobante de beneficio/gasto. El sistema intentará leerlo y registrar el movimiento.</p><button type="button" class="upload-zone open-upload"><span>☁</span><strong>Subir y analizar comprobante</strong><small>JPG, PNG, BMP, PDF, Word · hasta 7 MB</small></button></section></aside></div>
 <footer><span>EL UMBRAL · Compañía de Teatro</span><span id="updated">Sin sincronizar</span></footer>
 </main></div>
-<div class="menu-scrim" id="menuScrim" hidden></div><div class="overlay" id="uploadOverlay" hidden><section class="dialog" role="dialog" aria-modal="true" aria-label="Subir comprobante"><header class="dialog-header"><h3 id="uploadTitle">Subir comprobante</h3><button type="button" id="closeUpload" aria-label="Cerrar">×</button></header><iframe id="uploadFrame" title="Formulario de comprobantes EL UMBRAL" loading="lazy"></iframe></section></div>
+<div class="menu-scrim" id="menuScrim" hidden></div><div class="overlay" id="uploadOverlay" hidden><section class="dialog" role="dialog" aria-modal="true" aria-label="Subir comprobante"><header class="dialog-header"><h3 id="uploadTitle">Subir comprobante</h3><button type="button" id="closeUpload" aria-label="Cerrar">×</button></header><p id="uploadThemeLoading" class="frame-hint" role="status" hidden>Preparando formulario…</p><iframe id="uploadFrame" title="Formulario de comprobantes EL UMBRAL" loading="eager"></iframe></section></div>
 </body></html>

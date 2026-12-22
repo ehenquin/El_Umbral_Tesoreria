@@ -2,6 +2,48 @@
 const $ = id => document.getElementById(id);
 const API = String(window.UMBRAL_CONFIG?.API_URL || '').trim();
 let data = null, view = 'inicio', requestNumber = 0;
+
+// V5.1: canal de tema separado de UMBRAL_SAVED y de las operaciones financieras.
+let uploadThemeSession=null;
+function syncThemeButton(){
+ const day=window.UmbralTheme.get()==='day',label=day?'Cambiar a modo noche':'Cambiar a modo día';
+ $('themeToggle').setAttribute('aria-label',label);$('themeToggle').title=label;
+ $('themeToggle').setAttribute('aria-pressed',String(day));
+ if(uploadThemeSession?.peer)uploadThemeSession.peer.postMessage({event:'UMBRAL_THEME',theme:window.UmbralTheme.get(),token:uploadThemeSession.token},uploadThemeSession.origin);
+}
+function resetUploadTheme(){
+ if(uploadThemeSession)clearTimeout(uploadThemeSession.timer);
+ uploadThemeSession=null;$('uploadFrame').style.visibility='';$('uploadThemeLoading').hidden=true;
+}
+function prepareUploadTheme(mode){
+ resetUploadTheme();
+ const token=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
+ const session={token,peer:null,origin:null,timer:null};uploadThemeSession=session;
+ $('uploadFrame').style.visibility='hidden';$('uploadThemeLoading').hidden=false;
+ const url=new URL(API);url.searchParams.set('action','carga');url.searchParams.set('tipo',mode);
+ url.searchParams.set('theme',window.UmbralTheme.get());url.searchParams.set('themeToken',token);url.searchParams.set('parentOrigin',location.origin);
+ $('uploadFrame').src=url.href;
+ // Compatibilidad con el formulario anterior o si el navegador bloquea mensajes.
+ session.timer=setTimeout(()=>{if(uploadThemeSession===session){$('uploadFrame').style.visibility='';$('uploadThemeLoading').hidden=true;}},8000);
+}
+function receiveUploadTheme(e){
+ const session=uploadThemeSession,msg=e.data;
+ if(!session||!msg||msg.token!==session.token||!e.source)return;
+ if(!['UMBRAL_THEME_READY','UMBRAL_THEME_APPLIED'].includes(msg.event))return;
+ let origin;try{origin=new URL(e.origin);}catch(_){return;}
+ if(origin.protocol!=='https:'||!(origin.hostname==='script.google.com'||origin.hostname==='script.googleusercontent.com'||origin.hostname.endsWith('-script.googleusercontent.com')))return;
+ if(session.peer&&(e.source!==session.peer||e.origin!==session.origin))return;
+ if(msg.event==='UMBRAL_THEME_READY'){
+  session.peer=e.source;session.origin=e.origin;syncThemeButton();
+ }else if(session.peer&&msg.theme===window.UmbralTheme.get()){
+  clearTimeout(session.timer);$('uploadFrame').style.visibility='';$('uploadThemeLoading').hidden=true;
+ }
+}
+window.addEventListener('message',receiveUploadTheme);
+window.addEventListener('umbral-theme-change',syncThemeButton);
+$('themeToggle').addEventListener('click',()=>window.UmbralTheme.set(window.UmbralTheme.get()==='day'?'night':'day'));
+syncThemeButton();
+
 const currency = amount => new Intl.NumberFormat('es-AR',{style:'currency',currency:'ARS',maximumFractionDigits:2}).format(Number(amount)||0);
 const clean = x => String(x??'');
 const escapeHTML = s => clean(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -11,13 +53,13 @@ function notify(message){$('alert').textContent=message;$('alert').hidden=!messa
 function loadDashboard(){
  if(!/^https:\/\/script\.google\.com\/macros\/s\/[^/]+\/exec$/.test(API)){notify('Falta configurar la URL de Apps Script en config.js');return;}
  const n=++requestNumber, callback='umbralDashboard_'+n+'_'+Date.now(),script=document.createElement('script');
- $('statusDot').style.color='#d9ae60';
+ $('statusDot').style.color='var(--gold)';
  const timer=setTimeout(()=>{delete window[callback];script.remove();notify('No se pudo leer Google Sheets. Revisá que Apps Script esté implementado con acceso público y tenga la versión actualizada.');},18000);
  window[callback]=payload=>{
   clearTimeout(timer);script.remove();delete window[callback];
   if(n!==requestNumber)return;
   if(payload?.error){notify('Error de Google Sheets: '+payload.error);return;}
-  data=payload;notify('');$('statusDot').style.color='#82d49e';$('updated').textContent='Actualizado: '+(payload.actualizado||'').replace('T',' ');render();
+  data=payload;notify('');$('statusDot').style.color='var(--green)';$('updated').textContent='Actualizado: '+(payload.actualizado||'').replace('T',' ');render();
  };
  script.onerror=()=>{clearTimeout(timer);delete window[callback];script.remove();notify('No se pudo conectar con Apps Script. Revisá la implementación pública.');};
  script.src=API+'?action=dashboard&callback='+encodeURIComponent(callback)+'&_='+Date.now();document.head.appendChild(script);
@@ -26,7 +68,7 @@ function render(){if(!data)return;const k=data.indicadores||{};
  [['kpiIngresos',k.ingresos],['kpiAportes',k.aportes],['kpiBeneficios',k.beneficios],['kpiGastos',k.gastos],['kpiSaldo',k.saldo],['kpiDeudas',k.deudas],['legendIngresos',k.ingresos],['legendGastos',k.gastos]].forEach(([id,value])=>$(id).textContent=currency(value));
  $('kpiPersonas').textContent=`${k.conAportes||0} de ${k.integrantes||0} integrantes aportaron`;
  const total=(Number(k.ingresos)||0)+(Number(k.gastos)||0);const pct=total?100*(Number(k.ingresos)||0)/total:0;
- $('donut').style.background=`conic-gradient(#d9ae60 0% ${pct}%, #514d47 ${pct}% 100%)`;$('donutLabel').textContent=Math.round(pct)+'%';
+ $('donut').style.background=`conic-gradient(var(--gold) 0% ${pct}%, var(--chart-expense) ${pct}% 100%)`;$('donutLabel').textContent=Math.round(pct)+'%';
  renderTable();renderRecent();
 }
 function confirmed(){return (data.movimientos||[]).filter(m=>clean(m.Estado).toLowerCase()==='confirmado');}
@@ -66,8 +108,8 @@ function renderRecent(){const moves=confirmed().slice().sort((a,b)=>clean(b.Fech
 }
 function openUpload(mode=''){
  if(typeof mode!=='string')mode='';
- $('uploadTitle').textContent=mode?'Registrar '+mode.toLowerCase():'Subir comprobante';if(!API){notify('Configurá la URL del backend.');return;}$('uploadOverlay').hidden=false;$('uploadFrame').src=API+'?action=carga&tipo='+encodeURIComponent(mode);document.body.style.overflow='hidden';}
-function closeUpload(){$('uploadOverlay').hidden=true;$('uploadFrame').src='about:blank';document.body.style.overflow='';}
+ $('uploadTitle').textContent=mode?'Registrar '+mode.toLowerCase():'Subir comprobante';if(!API){notify('Configurá la URL del backend.');return;}$('uploadOverlay').hidden=false;prepareUploadTheme(mode);document.body.style.overflow='hidden';}
+function closeUpload(){resetUploadTheme();$('uploadOverlay').hidden=true;$('uploadFrame').src='about:blank';document.body.style.overflow='';}
 function setMenu(open){$('sidebar').classList.toggle('open',open);$('menuScrim').hidden=!open;$('menuToggle').setAttribute('aria-expanded',String(open));$('menuToggle').setAttribute('aria-label',open?'Cerrar menú':'Abrir menú');}
 window.addEventListener('message',e=>{
  if(!e.origin.startsWith('https://') || !(/(^|\.)googleusercontent\.com$|(^|\.)google\.com$/.test(new URL(e.origin).hostname)))return;

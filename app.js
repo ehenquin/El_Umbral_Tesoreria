@@ -15,12 +15,13 @@ function resetUploadTheme(){
  if(uploadThemeSession)clearTimeout(uploadThemeSession.timer);
  uploadThemeSession=null;$('uploadFrame').style.visibility='';$('uploadThemeLoading').hidden=true;
 }
-function prepareUploadTheme(mode){
+function prepareUploadTheme(mode,documentarAdelanto=''){
  resetUploadTheme();
  const token=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
  const session={token,peer:null,origin:null,timer:null};uploadThemeSession=session;
  $('uploadFrame').style.visibility='hidden';$('uploadThemeLoading').hidden=false;
  const url=new URL(API);url.searchParams.set('action','carga');url.searchParams.set('tipo',mode);
+ if(documentarAdelanto)url.searchParams.set('documentarAdelanto',documentarAdelanto);
  url.searchParams.set('theme',window.UmbralTheme.get());url.searchParams.set('themeToken',token);url.searchParams.set('parentOrigin',location.origin);
  $('uploadFrame').src=url.href;
  // Compatibilidad con el formulario anterior o si el navegador bloquea mensajes.
@@ -106,9 +107,9 @@ function renderTable(){if(!data)return;
 function renderRecent(){const moves=confirmed().slice().sort((a,b)=>clean(b.Fecha_Hora).localeCompare(clean(a.Fecha_Hora))).slice(0,5);
  $('recent').innerHTML=moves.length?moves.map(m=>`<div class="recent-row"><div><strong>${escapeHTML(m.Concepto||m.Tipo)}</strong><small>${escapeHTML(nameById(m.ID_Integrante))} · ${escapeHTML(formatDate(m.Fecha_Hora))}</small></div><div class="amount ${['Egreso','Reintegro'].includes(m.Tipo)?'negative':m.Tipo==='Ingreso'?'positive':''}">${['Egreso','Reintegro'].includes(m.Tipo)?'−':m.Tipo==='Ingreso'?'+':'↔'} ${escapeHTML(currency(m.Monto))}</div></div>`).join(''):'<p class="muted">Todavía no hay movimientos confirmados.</p>';
 }
-function openUpload(mode=''){
+function openUpload(mode='',documentarAdelanto=''){ 
  if(typeof mode!=='string')mode='';
- $('uploadTitle').textContent=mode?'Registrar '+mode.toLowerCase():'Subir comprobante';if(!API){notify('Configurá la URL del backend.');return;}$('uploadOverlay').hidden=false;prepareUploadTheme(mode);document.body.style.overflow='hidden';}
+ $('uploadTitle').textContent=mode?'Registrar '+mode.toLowerCase():'Subir comprobante';if(!API){notify('Configurá la URL del backend.');return;}$('uploadOverlay').hidden=false;prepareUploadTheme(mode,documentarAdelanto);document.body.style.overflow='hidden';}
 function closeUpload(){resetUploadTheme();$('uploadOverlay').hidden=true;$('uploadFrame').src='about:blank';document.body.style.overflow='';}
 function setMenu(open){$('sidebar').classList.toggle('open',open);$('menuScrim').hidden=!open;$('menuToggle').setAttribute('aria-expanded',String(open));$('menuToggle').setAttribute('aria-label',open?'Cerrar menú':'Abrir menú');}
 window.addEventListener('message',e=>{
@@ -125,13 +126,31 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(!$('uploadOverla
 loadDashboard();
 
 function renderFinance(){
+ renderAdvanceDocuments();
  $('financePanel').hidden=view!=='adelantos';
  const k=data.indicadores||{};
  $('financePersonal').textContent=currency(k.adelantos);$('financePaid').textContent=currency(k.reintegros);$('financePending').textContent=currency(k.deudas);
  $('financeNotice').textContent=data.moduloAdelantos?'Cada adelanto reconoce el gasto completo y solo consume los fondos comunes indicados. Los reintegros cancelan deuda.':'El backend necesita la actualización y la migración V5 antes de registrar adelantos.';
- $('newAdvance').disabled=!data.moduloAdelantos;$('newRefund').disabled=!data.moduloAdelantos;
+ $('newAdvance').disabled=!data.moduloAdelantos||!data.comprobantesDobles;
+ if(data.moduloAdelantos&&!data.comprobantesDobles)$('financeNotice').textContent='Los registros existentes siguen disponibles. Para cargar dos comprobantes, actualizá Apps Script y ejecutá la migración V5.2.';$('newRefund').disabled=!data.moduloAdelantos;
  const debts=new Map();(data.adelantos||[]).forEach(a=>debts.set(a.ID_Integrante,(debts.get(a.ID_Integrante)||0)+Number(a.Saldo_Pendiente)));
  $('memberDebts').innerHTML=debts.size?[...debts].map(([id,total])=>'<div class="record-card"><strong>'+escapeHTML(nameById(id))+'</strong><p>'+escapeHTML(currency(total))+'</p></div>').join(''):'<p class="muted">No hay adelantos registrados.</p>';
 }
 $('newAdvance').addEventListener('click',()=>openUpload('Adelanto'));
 $('newRefund').addEventListener('click',()=>openUpload('Reintegro'));
+
+// V5.2: documentos del adelanto; los enlaces mantienen los permisos originales de Drive.
+function advanceDocumentLink(doc,label){
+ const url=clean(doc?.url);
+ if(!new RegExp('^https://drive[.]google[.]com/file/d/[A-Za-z0-9_-]{10,200}/view$').test(url))return '<span class="muted">'+escapeHTML(label)+': '+(doc?'archivo sin enlace disponible':'sin asociar')+'</span>';
+ return '<a class="button secondary" href="'+escapeHTML(url)+'" target="_blank" rel="noopener noreferrer">'+escapeHTML(label)+' ↗</a>';
+}
+function renderAdvanceDocuments(){
+ const q=$('search').value.trim().toLocaleLowerCase('es');
+ const items=(data.adelantos||[]).filter(a=>!q||[a.Concepto,nameById(a.ID_Integrante),a.ID_Adelanto].some(v=>clean(v).toLocaleLowerCase('es').includes(q)));
+ $('advanceDocuments').innerHTML=items.length?items.map(a=>'<details class="advance-document"><summary>'+escapeHTML(a.Concepto||a.ID_Adelanto)+' · '+escapeHTML(nameById(a.ID_Integrante))+' · '+escapeHTML(currency(a.Saldo_Pendiente))+' pendiente</summary><dl class="advance-values"><dt>Gasto total</dt><dd>'+escapeHTML(currency(a.Gasto_Total))+'</dd><dt>Fondos comunes</dt><dd>'+escapeHTML(currency(a.Fondos_Comunes_Utilizados))+'</dd><dt>Adelanto personal</dt><dd>'+escapeHTML(currency(a.Adelanto_Personal))+'</dd><dt>Total reintegrado</dt><dd>'+escapeHTML(currency(a.Total_Reintegrado))+'</dd><dt>Saldo pendiente</dt><dd>'+escapeHTML(currency(a.Saldo_Pendiente))+'</dd></dl><div class="advance-document-links">'+advanceDocumentLink(a.Comprobante_Fondos,'Ver comprobante de fondos comunes')+advanceDocumentLink(a.Comprobante_Gasto,'Ver comprobante de pago del gasto')+(Number(a.Fondos_Comunes_Utilizados)>0&&!a.ID_Comprobante_Fondos&&data.comprobantesDobles?'<button class="button secondary" type="button" data-document-advance="'+escapeHTML(a.ID_Adelanto)+'">Asociar comprobante de fondos</button>':'')+'</div></details>').join(''):'<p class="muted">No hay adelantos para mostrar.</p>';
+}
+$('advanceDocuments').addEventListener('click',e=>{
+ const button=e.target.closest('[data-document-advance]');
+ if(button&&$('advanceDocuments').contains(button))openUpload('Adelanto',button.dataset.documentAdvance);
+});
